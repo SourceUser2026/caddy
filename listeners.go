@@ -114,7 +114,7 @@ func (na NetworkAddress) ListenAll(ctx context.Context, config net.ListenConfig)
 //
 // Caddy's listeners can overlap each other: multiple listeners may be created on
 // the same socket at the same time. This is useful because during config changes,
-// the new config is started while the old one is still running. How this is
+// the new config is started while the old config is still running. How this is
 // accomplished varies by platform and network type. For example, on Unix, SO_REUSEPORT
 // is set except on Unix sockets, for which the file descriptor is duplicated and
 // reused; on Windows, the close logic is virtualized using timeouts. Like normal
@@ -124,8 +124,8 @@ func (na NetworkAddress) ListenAll(ctx context.Context, config net.ListenConfig)
 // network types are not interchangeable. The type of listener returned is switched
 // on the network type. Stream-based networks ("tcp", "unix", "unixpacket", etc.)
 // return a net.Listener; datagram-based networks ("udp", "unixgram", etc.) return
-// a net.PacketConn; and so forth. The actual concrete types are not guaranteed
-// to be standard, exported types (wrapping is necessary to provide graceful reloads).
+// a net.PacketConn; and so forth. The actual concrete types are not guaranteed to
+// be standard, exported types (wrapping is necessary to provide graceful reloads).
 //
 // Unix sockets will be unlinked before being created, to ensure we can bind to
 // it even if the previous program using it exited uncleanly; it will also be
@@ -287,10 +287,9 @@ func (na NetworkAddress) port() string {
 	return fmt.Sprintf("%d-%d", na.StartPort, na.EndPort)
 }
 
-// String reconstructs the address string. It is not necessarily the same as the
-// original input string, but parsing the returned string should result in the
-// same NetworkAddress. In other words, the output can be parsed by
-// ParseNetworkAddress(). If the address is a unix socket, any non-zero port will be dropped.
+// String reconstructs the address string for human display.
+// The output can be parsed by ParseNetworkAddress(). If the
+// address is a unix socket, any non-zero port will be dropped.
 func (na NetworkAddress) String() string {
 	if na.Network == "tcp" && (na.Host != "" || na.port() != "") {
 		na.Network = "" // omit default network value for brevity
@@ -303,22 +302,25 @@ func IsUnixNetwork(netw string) bool {
 	return strings.HasPrefix(netw, "unix")
 }
 
-// IsFdNetwork returns true if the netw is an fd network.
+// IsFdNetwork returns true if the netw is a fd network.
 func IsFdNetwork(netw string) bool {
 	return strings.HasPrefix(netw, "fd")
 }
 
-// ParseNetworkAddress parses addr into its individual components. The input string
-// is expected to be of the form "network/host:port-range" where any part is optional.
-// The default network, if unspecified, is tcp. Port ranges are inclusive.
+// ParseNetworkAddress parses addr into its individual
+// components. The input string is expected to be of
+// the form "network/host:port-range" where any part is
+// optional. The default network, if unspecified, is tcp.
+// Port ranges are inclusive.
 //
-// Network addresses are distinct from URLs and do not use URL syntax.
+// Network addresses are distinct from URLs and do not
+// use URL syntax.
 func ParseNetworkAddress(addr string) (NetworkAddress, error) {
 	return ParseNetworkAddressWithDefaults(addr, "tcp", 0)
 }
 
-// ParseNetworkAddressWithDefaults is like ParseNetworkAddress but allows the default network
-// and default port to be specified.
+// ParseNetworkAddressWithDefaults is like ParseNetworkAddress but allows
+// the default network and port to be specified.
 func ParseNetworkAddressWithDefaults(addr, defaultNetwork string, defaultPort uint) (NetworkAddress, error) {
 	var host, port string
 	network, host, port, err := SplitNetworkAddress(addr)
@@ -408,10 +410,11 @@ func SplitNetworkAddress(a string) (network, host, port string, err error) {
 	return network, host, port, err
 }
 
-// JoinNetworkAddress combines a network, host, and port into a single
+// JoinNetworkAddress combines network, host, and port into a single
 // address string of the form accepted by ParseNetworkAddress(). For
 // unix sockets, the network should be "unix" (or "unixgram" or
-// "unixpacket") and the path to the socket should be given as the host parameter.
+// "unixpacket") and the path to the socket should be given as the
+// host parameter.
 func JoinNetworkAddress(network, host, port string) string {
 	var a string
 	if network != "" {
@@ -426,8 +429,9 @@ func JoinNetworkAddress(network, host, port string) string {
 }
 
 // ListenQUICOptions holds optional parameters for ListenQUIC.
-// A zero value allows 0-RTT and disables WebTransport; no packet-conn
-// wrappers are applied. BBRv3 is enabled for these QUIC listeners.
+// A zero value matches historical defaults: 0-RTT is allowed,
+// WebTransport QUIC capabilities are off, and no packet-conn
+// wrappers are applied.
 //
 // NOTE: This API is EXPERIMENTAL and may be changed or removed.
 type ListenQUICOptions struct {
@@ -546,7 +550,7 @@ func ListenerUsage(network, addr string) int {
 	return count
 }
 
-// contextAndCancelFunc groups a context and its cancelFunc
+// contextAndCancelFunc groups context and its cancelFunc
 type contextAndCancelFunc struct {
 	context.Context
 	context.CancelCauseFunc
@@ -647,7 +651,8 @@ func (sql *sharedQuicListener) Destruct() error {
 }
 
 // fakeClosedErr returns an error value that is not temporary
-// nor a timeout, suitable for making the caller think the listener is actually closed
+// nor a timeout, suitable for making the caller think the
+// listener is actually closed
 func fakeClosedErr(l interface{ Addr() net.Addr }) error {
 	return &net.OpError{
 		Op:   "accept",
@@ -657,8 +662,11 @@ func fakeClosedErr(l interface{ Addr() net.Addr }) error {
 	}
 }
 
-// errFakeClosed is the underlying error value returned by fakeCloseListener.Accept() after Close() has been called,
-// indicating that it is pretending to be closed, while the actual socket is still open.
+// errFakeClosed is the underlying error value returned by
+// fakeCloseListener.Accept() after Close() has been called,
+// indicating that it is pretending to be closed so that the
+// server using it can terminate, while the underlying
+// socket is actually left open.
 var errFakeClosed = fmt.Errorf("QUIC listener 'closed' 😉")
 
 type fakeCloseQuicListener struct {
@@ -668,10 +676,11 @@ type fakeCloseQuicListener struct {
 	contextCancel       context.CancelCauseFunc
 }
 
-// Currently Accept ignores the passed context, however a situation where someone would need a hotswappable QUIC-only
-// (not http3, since it uses context.Background here) server on which Accept would be called with non-empty contexts
-// (mind that the default net listeners' Accept doesn't take a context argument) sounds way too rare for us to sacrifice
-// efficiency here.
+// Currently Accept ignores the passed context, however a situation where
+// someone would need a hotswappable QUIC-only (not http3, since it uses context.Background here)
+// server on which Accept would be called with non-empty contexts
+// (mind that the default net listeners' Accept doesn't take a context argument)
+// sounds way too rare for us to sacrifice efficiency here.
 func (fcql *fakeCloseQuicListener) Accept(_ context.Context) (*quic.Conn, error) {
 	conn, err := fcql.sharedQuicListener.Accept(fcql.context)
 	if err == nil {
@@ -694,8 +703,9 @@ func (fcql *fakeCloseQuicListener) Close() error {
 	return nil
 }
 
-// RegisterNetwork registers a network type with Caddy so that if a listener is created for that network type,
-// getListener will be invoked. This should be called during init() and will panic if the network type is standard
+// RegisterNetwork registers a network type with Caddy so that if a listener is
+// created for that network type, getListener will be invoked to get the listener.
+// This should be called during init() and will panic if the network type is standard
 // or reserved, or if it is already registered. EXPERIMENTAL and subject to change.
 func RegisterNetwork(network string, getListener ListenerFunc) {
 	network = strings.TrimSpace(strings.ToLower(network))
@@ -717,7 +727,9 @@ func RegisterNetwork(network string, getListener ListenerFunc) {
 
 var unixSocketsMu sync.Mutex
 
-// getListenerFromPlugin returns a listener on the given network and address if a plugin has registered the network type.
+// getListenerFromPlugin returns a listener on the given network and address
+// if a plugin has registered the network name. It may return (nil, nil) if
+// no plugin can provide a listener.
 func getListenerFromPlugin(ctx context.Context, network, host, port string, portOffset uint, config net.ListenConfig) (any, error) {
 	// get listener from plugin if network type is registered
 	if getListener, ok := networkTypes[network]; ok {
@@ -732,25 +744,36 @@ func listenerKey(network, addr string) string {
 	return network + "/" + addr
 }
 
-// ListenerFunc is a function that can return a listener given a network, address, port range, and listen config.
-// The listeners must be capable of overlapping: with Caddy, new configs are loaded before old ones are unloaded,
-// so they may overlap briefly if they both need the same listener. EXPERIMENTAL and subject to change.
+// ListenerFunc is a function that can return a listener given a network and address.
+// The listeners must be capable of overlapping: with Caddy, new configs are loaded
+// before old ones are unloaded, so listeners may overlap briefly if the configs
+// both need the same listener. EXPERIMENTAL and subject to change.
 type ListenerFunc func(ctx context.Context, network, host, portRange string, portOffset uint, cfg net.ListenConfig) (any, error)
 
 var networkTypes = map[string]ListenerFunc{}
 
-// ListenerWrapper is a type that wraps a listener so it can modify the input listener's methods.
-// Modules that implement this interface are found in the caddy.listeners namespace.
-// Usually, to wrap a listener, you will define your own struct type that embeds the input listener, then implement your
-// own methods that you want to wrap, calling the underlying listener's methods where appropriate.
+// ListenerWrapper is a type that wraps a listener
+// so it can modify the input listener's methods.
+// Modules that implement this interface are found
+// in the caddy.listeners namespace. Usually, to
+// wrap a listener, you will define your own struct
+// type that embeds the input listener, then
+// implement your own methods that you want to wrap,
+// calling the underlying listener's methods where
+// appropriate.
 type ListenerWrapper interface {
 	WrapListener(net.Listener) net.Listener
 }
 
-// PacketConnWrapper is a type that wraps a packet conn so it can modify the input packet conn methods.
-// Modules that implement this interface are found in the caddy.packetconns namespace.
-// Usually, to wrap a packet conn, you will define your own struct type that embeds the input packet conn, then implement
-// your own methods that you want to wrap, calling the underlying packet conn methods where appropriate.
+// PacketConnWrapper is a type that wraps a packet conn
+// so it can modify the input packet conn methods.
+// Modules that implement this interface are found
+// in the caddy.packetconns namespace. Usually, to
+// wrap a packet conn, you will define your own struct
+// type that embeds the input packet conn, then
+// implement your own methods that you want to wrap,
+// calling the underlying packet conn's methods where
+// appropriate.
 type PacketConnWrapper interface {
 	WrapPacketConn(net.PacketConn) net.PacketConn
 }
