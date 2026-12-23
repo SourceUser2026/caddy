@@ -1,0 +1,121 @@
+name: Sync upstream Caddy and QUIC-BBR3
+
+on:
+  schedule:
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream-bbr3
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout BBR3 branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: quic-bbr3
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32 # v5.0.2
+        with:
+          go-version: '1.26.0'
+          cache: true
+
+      - name: Merge upstream and prepare PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: quic-bbr3
+          SYNC_BRANCH: automation/sync-upstream-bbr3
+        run: |
+          set -euo pipefail
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add caddy-upstream https://github.com/caddyserver/caddy.git
+          git fetch caddy-upstream master
+          git checkout -B "$SYNC_BRANCH" "origin/$BASE_BRANCH"
+          git merge --no-edit caddy-upstream/master
+
+          caddy_quic_version="$(awk '$1 == "github.com/quic-go/quic-go" { print $2; exit }' go.mod)"
+          if [[ -z "$caddy_quic_version" ]]; then
+            echo '::error::Could not find github.com/quic-go/quic-go in go.mod'
+            exit 1
+          fi
+
+          quic_branch="bbr3-cloudflare-${caddy_quic_version}"
+          quic_repo='https://github.com/bompus/quic-go.git'
+          if ! git ls-remote --exit-code "$quic_repo" "refs/heads/${quic_branch}" >/dev/null; then
+            echo "::error::No matching BBR3 branch found: bompus/quic-go:${quic_branch}"
+            exit 1
+          fi
+
+          quic_version="$(go list -m -f '{{.Version}}' "github.com/bompus/quic-go@${quic_branch}")"
+          if [[ -z "$quic_version" ]]; then
+            echo "::error::Could not resolve Go module version for ${quic_branch}"
+            exit 1
+          fi
+
+          python3 - "$caddy_quic_version" "$quic_version" "$quic_branch" <<'PY'
+          import sys
+          from pathlib import Path
+
+          caddy_version, fork_version, fork_branch = sys.argv[1:]
+          path = Path("go.work")
+          lines = path.read_text().splitlines()
+          replace_indexes = [
+              index for index, line in enumerate(lines)
+              if line.startswith("replace github.com/quic-go/quic-go ")
+          ]
+          if len(replace_indexes) != 1:
+              raise SystemExit("Expected exactly one quic-go replace directive in go.work")
+
+          replace_index = replace_indexes[0]
+          lines[replace_index] = (
+              f"replace github.com/quic-go/quic-go {caddy_version} => "
+              f"github.com/bompus/quic-go {fork_version}"
+          )
+          comment_indexes = [
+              index for index, line in enumerate(lines)
+              if line.startswith("// Caddy requires ")
+          ]
+          if len(comment_indexes) != 1:
+              raise SystemExit("Expected exactly one Caddy quic-go pin comment in go.work")
+          lines[comment_indexes[0]] = (
+              f"// Caddy {caddy_version} maps to {fork_branch} ({fork_version})."
+          )
+          path.write_text("\n".join(lines) + "\n")
+          PY
+
+          git add go.work
+          if ! git diff --cached --quiet; then
+            git commit -m "Update QUIC-BBR3 fork pin"
+          fi
+
+          if git diff --quiet "origin/${BASE_BRANCH}...HEAD"; then
+            echo 'No upstream changes to propose.'
+            exit 0
+          fi
+
+          remote_sha="$(git ls-remote --heads origin "refs/heads/${SYNC_BRANCH}" | awk '{ print $1 }')"
+          if [[ -n "$remote_sha" ]]; then
+            git push "--force-with-lease=refs/heads/${SYNC_BRANCH}:${remote_sha}" origin "$SYNC_BRANCH"
+          else
+            git push origin "$SYNC_BRANCH"
+          fi
+
+          repo="$GITHUB_REPOSITORY"
+          pr_number="$(gh pr list --repo "$repo" --state open --base "$BASE_BRANCH" --head "$GITHUB_REPOSITORY_OWNER:$SYNC_BRANCH" --json number --jq '.[0].number // empty')"
+          pr_body='This PR merges the latest caddyserver/caddy master and pins QUIC to the matching bompus/quic-go BBR3 branch. The Linux/amd64 build workflow validates the result.'
+          if [[ -z "$pr_number" ]]; then
+            gh pr create --repo "$repo" --base "$BASE_BRANCH" --head "$SYNC_BRANCH" --title 'Sync upstream Caddy and QUIC-BBR3' --body "$pr_body"
+          else
+            gh pr edit "$pr_number" --repo "$repo" --body "$pr_body"
+          fi
