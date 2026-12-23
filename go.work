@@ -2,5 +2,5 @@ go 1.26.0
 
 use .
 
-// Resolved from bompus/quic-go's bbr3-cloudflare-v0.66.0 branch at a465739b144db82114bb22db442fd06d20af6530.
-replace github.com/quic-go/quic-go => github.com/bompus/quic-go v0.64.2-0.20261221232332-a465739b144d
+// Caddy requires v0.66.0; pin it to the matching BBR3 branch commit.
+replace github.com/quic-go/quic-go v0.66.0 => github.com/bompus/quic-go v0.64.2-0.20261221232332-a465739b144d
