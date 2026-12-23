@@ -1254,7 +1254,7 @@ func (s *Server) buildHTTP3ServerWithWebTransport(tlsCfg *tls.Config, enableWT b
 	qc := &quic.Config{
 		Versions:          []quic.Version{quic.Version1, quic.Version2},
 		InitialPacketSize: 1200,
-		EnableBBR3: true, Tracer:            qlog.DefaultConnectionTracer,
+		Tracer:            qlog.DefaultConnectionTracer,
 	}
 	h3 := &http3.Server{
 		Handler:        s,
