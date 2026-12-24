@@ -2,5 +2,5 @@ go 1.26.0
 
 use .
 
-// Caddy requires v0.66.0; pin it to the matching BBR3 branch commit.
+// Caddy requires v0.66.0; pinned to bbr3-cloudflare-v0.66.0 (v0.64.2-0.20261221232332-a465739b144d).
 replace github.com/quic-go/quic-go v0.66.0 => github.com/bompus/quic-go v0.64.2-0.20261221232332-a465739b144d
