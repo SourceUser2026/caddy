@@ -89,7 +89,7 @@ jobs:
           if len(comment_indexes) != 1:
               raise SystemExit("Expected exactly one Caddy quic-go pin comment in go.work")
           lines[comment_indexes[0]] = (
-              f"// Caddy {caddy_version} maps to {fork_branch} ({fork_version})."
+              f"// Caddy requires {caddy_version}; pinned to {fork_branch} ({fork_version})."
           )
           path.write_text("\n".join(lines) + "\n")
           PY
