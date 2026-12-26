@@ -42,3 +42,14 @@ jobs:
           name: caddy-bbr3-linux-amd64
           path: cmd/caddy/caddy-bbr3-linux-amd64
           if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-bbr3
+          name: Caddy QUIC-BBR3 (Latest Auto Build)
+          files: cmd/caddy/caddy-bbr3-linux-amd64
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
